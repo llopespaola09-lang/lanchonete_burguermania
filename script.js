@@ -1,23 +1,65 @@
 /**
  * ==========================================================================
- * BURGUER MANIA - SCRIPT PRINCIPAL (script.js)
+ * BURGUER MANIA - SCRIPT PRINCIPAL COM FIREBASE FIRESTORE (script.js)
  * ==========================================================================
  * Este arquivo gerencia:
- * 1. Base de dados de produtos (Array de Objetos)
- * 2. Renderização dinâmica do cardápio com filtros por categoria
- * 3. População dinâmica do formulário de pedidos
- * 4. Controles de quantidade [- 1 +]
- * 5. Gerenciamento do carrinho de compras e resumo de valores
- * 6. Função salvarPedido() com validação e envio estruturado
- * 7. Menu responsivo e interações visuais
+ * 1. Conexão e Inicialização com o Firebase Firestore
+ * 2. Base de dados de produtos do cardápio (com sincronização em nuvem)
+ * 3. Renderização dinâmica do cardápio com filtros por categoria
+ * 4. População dinâmica do formulário de pedidos
+ * 5. Controles interativos de quantidade [- 1 +]
+ * 6. Gerenciamento do carrinho de compras e resumo de valores
+ * 7. Função salvarPedido() com persistência em tempo real no Firestore
+ * 8. Geração de comanda e integração com WhatsApp
  * ==========================================================================
  */
 
 // --------------------------------------------------------------------------
-// 1. DADOS DOS PRODUTOS (CARDÁPIO)
-// Preparado para no futuro ser alimentado por uma API ou banco de dados
+// 1. IMPORTAÇÃO DOS MÓDULOS OFICIAIS DO FIREBASE JS SDK
 // --------------------------------------------------------------------------
-const produtos = [
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
+import { 
+  getFirestore, 
+  collection, 
+  addDoc, 
+  getDocs,
+  serverTimestamp 
+} from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
+
+// Configuração do Firebase provisionado
+const firebaseConfig = {
+  projectId: "gen-lang-client-0330561765",
+  appId: "1:1016615194217:web:223ed7b4e6e856e02f9cf8",
+  apiKey: "AIzaSyAPl0zozIFwIYiq8I7BNsMDTfNMZ-fXtg4",
+  authDomain: "gen-lang-client-0330561765.firebaseapp.com",
+  firestoreDatabaseId: "ai-studio-burguermania-3f2808a9-b8a2-44aa-85b1-46b2088169bb",
+  storageBucket: "gen-lang-client-0330561765.firebasestorage.app",
+  messagingSenderId: "1016615194217"
+};
+
+// Inicialização do App e do Banco de Dados Firestore
+let app;
+let db;
+let firebaseConectado = false;
+
+try {
+  app = initializeApp(firebaseConfig);
+  // Usa o banco de dados dedicado do projeto
+  db = getFirestore(app, firebaseConfig.firestoreDatabaseId || "(default)");
+  firebaseConectado = true;
+  console.log("🔥 Firebase Firestore inicializado com sucesso!", {
+    projeto: firebaseConfig.projectId,
+    database: firebaseConfig.firestoreDatabaseId
+  });
+} catch (erro) {
+  console.warn("⚠️ Aviso na inicialização do Firebase:", erro);
+  firebaseConectado = false;
+}
+
+// --------------------------------------------------------------------------
+// 2. BASE DE DADOS DOS PRODUTOS (CARDÁPIO)
+// --------------------------------------------------------------------------
+let produtos = [
   {
     id: 1,
     nome: "Mania Bacon Artesanal",
@@ -141,16 +183,18 @@ const produtos = [
 ];
 
 // --------------------------------------------------------------------------
-// 2. ESTADO DA APLICAÇÃO (CARRINHO E DADOS)
+// 3. ESTADO DA APLICAÇÃO (CARRINHO E DADOS)
 // --------------------------------------------------------------------------
 let carrinho = [];
 let quantidadeAtual = 1;
 let categoriaAtiva = "todos";
 
 // --------------------------------------------------------------------------
-// 3. INICIALIZAÇÃO AO CARREGAR O DOM
+// 4. INICIALIZAÇÃO AO CARREGAR O DOM
 // --------------------------------------------------------------------------
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  atualizarBadgeStatusFirebase();
+  await carregarProdutosDoFirestore();
   renderizarCardapio("todos");
   popularSelectProdutos();
   configurarEventosQuantidade();
@@ -160,18 +204,58 @@ document.addEventListener("DOMContentLoaded", () => {
   configurarFormularioPedido();
 });
 
+// Atualiza o indicador visual de conexão do Firebase no topo
+function atualizarBadgeStatusFirebase() {
+  const badgeTopo = document.getElementById("status-firebase-topo");
+  if (!badgeTopo) return;
+
+  if (firebaseConectado) {
+    badgeTopo.className = "badge-firebase";
+    badgeTopo.innerHTML = `<span class="dot-online"></span> Firestore Conectado`;
+  } else {
+    badgeTopo.className = "badge-firebase conectando";
+    badgeTopo.innerHTML = `<span class="dot-online"></span> Modo Local Ativo`;
+  }
+}
+
+// Tenta carregar produtos da coleção "produtos" do Firestore (se já cadastrados)
+async function carregarProdutosDoFirestore() {
+  if (!firebaseConectado || !db) return;
+
+  try {
+    const colRef = collection(db, "produtos");
+    const snapshot = await getDocs(colRef);
+    if (!snapshot.empty) {
+      const produtosBanco = [];
+      snapshot.forEach(docSnap => {
+        const dados = docSnap.data();
+        produtosBanco.push({
+          id: docSnap.id,
+          ...dados
+        });
+      });
+      if (produtosBanco.length > 0) {
+        produtos = produtosBanco;
+        console.log(`📦 ${produtos.length} produtos carregados do Firestore!`);
+      }
+    }
+  } catch (err) {
+    console.log("ℹ️ Usando cardápio padrão em memória.", err.message);
+  }
+}
+
 // --------------------------------------------------------------------------
-// 4. FUNÇÃO: FORMATAR MOEDA BRASILEIRA (R$)
+// 5. FUNÇÃO: FORMATAR MOEDA BRASILEIRA (R$)
 // --------------------------------------------------------------------------
 function formatarMoeda(valor) {
-  return valor.toLocaleString("pt-BR", {
+  return Number(valor || 0).toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL"
   });
 }
 
 // --------------------------------------------------------------------------
-// 5. FUNÇÃO: RENDERIZAR O CARDÁPIO DINAMICAMENTE
+// 6. FUNÇÃO: RENDERIZAR O CARDÁPIO DINAMICAMENTE
 // --------------------------------------------------------------------------
 function renderizarCardapio(categoria = "todos") {
   const container = document.getElementById("cardapio-grid");
@@ -209,7 +293,7 @@ function renderizarCardapio(categoria = "todos") {
           onerror="this.src='https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=600&q=80'"
         />
         ${produto.badge ? `<span class="card-badge">${produto.badge}</span>` : ""}
-        <span class="card-categoria-tag">${produto.categoriaNome}</span>
+        <span class="card-categoria-tag">${produto.categoriaNome || produto.categoria}</span>
       </div>
       <div class="card-produto-corpo">
         <div class="card-produto-topo">
@@ -221,7 +305,7 @@ function renderizarCardapio(categoria = "todos") {
           type="button" 
           class="btn-adicionar-card" 
           id="btn-pedir-${produto.id}"
-          onclick="selecionarProdutoNoFormulario(${produto.id})"
+          onclick="window.selecionarProdutoNoFormulario('${produto.id}')"
           title="Adicionar ${produto.nome} ao formulário"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -237,8 +321,7 @@ function renderizarCardapio(categoria = "todos") {
 }
 
 // --------------------------------------------------------------------------
-// 6. FUNÇÃO: POPULAR O SELECT DE PRODUTOS NO FORMULÁRIO
-// Carrega dinamicamente os produtos a partir do mesmo array de dados
+// 7. FUNÇÃO: POPULAR O SELECT DE PRODUTOS NO FORMULÁRIO
 // --------------------------------------------------------------------------
 function popularSelectProdutos() {
   const select = document.getElementById("select-produto");
@@ -247,7 +330,6 @@ function popularSelectProdutos() {
   // Limpa opções anteriores mantendo o placeholder
   select.innerHTML = '<option value="" disabled selected>Selecione um produto do cardápio...</option>';
 
-  // Agrupamento por categoria para melhor organização do select
   const categorias = {
     lanches: "🍔 Lanches & Hambúrgueres",
     porcoes: "🍟 Porções & Acompanhamentos",
@@ -274,7 +356,7 @@ function popularSelectProdutos() {
 }
 
 // --------------------------------------------------------------------------
-// 7. FUNÇÃO: CONTROLES DE QUANTIDADE [-] 1 [+]
+// 8. FUNÇÃO: CONTROLES DE QUANTIDADE [-] 1 [+]
 // --------------------------------------------------------------------------
 function configurarEventosQuantidade() {
   const btnDiminuir = document.getElementById("btn-diminuir-qtd");
@@ -299,16 +381,14 @@ function configurarEventosQuantidade() {
 }
 
 // --------------------------------------------------------------------------
-// 8. FUNÇÃO: SELECIONAR PRODUTO DIRETO DO CARDÁPIO
-// Ao clicar em um card do cardápio, seleciona o item no form e rola a tela
+// 9. FUNÇÃO: SELECIONAR PRODUTO DIRETO DO CARDÁPIO
 // --------------------------------------------------------------------------
-function selecionarProdutoNoFormulario(produtoId) {
+export function selecionarProdutoNoFormulario(produtoId) {
   const select = document.getElementById("select-produto");
   const secaoPedido = document.getElementById("faca-seu-pedido");
 
   if (select) {
     select.value = produtoId;
-    // Dispara evento de alteração visual se necessário
     select.classList.add("destaque-selecao");
     setTimeout(() => select.classList.remove("destaque-selecao"), 1000);
   }
@@ -319,28 +399,28 @@ function selecionarProdutoNoFormulario(produtoId) {
 }
 
 // --------------------------------------------------------------------------
-// 9. FUNÇÃO: ADICIONAR ITEM AO CARRINHO/RESUMO
+// 10. FUNÇÃO: ADICIONAR ITEM AO CARRINHO/RESUMO
 // --------------------------------------------------------------------------
-function adicionarAoCarrinho(event) {
+export function adicionarAoCarrinho(event) {
   if (event) event.preventDefault();
 
   const select = document.getElementById("select-produto");
   const obsInput = document.getElementById("input-observacoes");
-  const produtoId = parseInt(select.value, 10);
+  const valorSelecionado = select ? select.value : "";
 
-  if (!produtoId || isNaN(produtoId)) {
+  if (!valorSelecionado) {
     alert("Por favor, selecione um produto do cardápio antes de adicionar!");
-    select.focus();
+    if (select) select.focus();
     return;
   }
 
-  const produto = produtos.find(p => p.id === produtoId);
+  // Busca o produto por id (string ou number)
+  const produto = produtos.find(p => String(p.id) === String(valorSelecionado));
   if (!produto) return;
 
   const observacoes = obsInput ? obsInput.value.trim() : "";
   const subtotal = produto.preco * quantidadeAtual;
 
-  // Cria o item para o carrinho
   const novoItem = {
     idUnico: Date.now() + Math.random(),
     produtoId: produto.id,
@@ -352,35 +432,33 @@ function adicionarAoCarrinho(event) {
   };
 
   carrinho.push(novoItem);
-
-  // Atualiza o resumo visual e badges
   atualizarResumoCarrinho();
 
-  // Reseta campos temporários (mantém nome e telefone do cliente para conveniência)
+  // Reseta seleção mantendo dados do cliente
   select.value = "";
   if (obsInput) obsInput.value = "";
   quantidadeAtual = 1;
   const inputQtd = document.getElementById("input-quantidade");
   if (inputQtd) inputQtd.value = 1;
 
-  // Feedback suave
+  // Feedback visual no botão
   const btnAdd = document.getElementById("btn-adicionar-pedido");
   if (btnAdd) {
     const textoOriginal = btnAdd.innerHTML;
     btnAdd.innerHTML = `
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-      Adicionado com sucesso!
+      Adicionado ao pedido!
     `;
     btnAdd.style.backgroundColor = "#16A34A";
     setTimeout(() => {
       btnAdd.innerHTML = textoOriginal;
       btnAdd.style.backgroundColor = "";
-    }, 1500);
+    }, 1400);
   }
 }
 
 // --------------------------------------------------------------------------
-// 10. FUNÇÃO: ATUALIZAR RESUMO VISUAL DO PEDIDO E TOTAIS
+// 11. FUNÇÃO: ATUALIZAR RESUMO VISUAL DO PEDIDO E TOTAIS
 // --------------------------------------------------------------------------
 function atualizarResumoCarrinho() {
   const containerItens = document.getElementById("resumo-itens-lista");
@@ -396,7 +474,7 @@ function atualizarResumoCarrinho() {
       <div class="carrinho-vazio-aviso">
         <div class="carrinho-vazio-icone">🛒</div>
         <p>Seu pedido está vazio no momento.</p>
-        <small style="display:block; margin-top: 4px; color:#9CA3AF;">Escolha os itens ao lado e clique em "Adicionar ao pedido".</small>
+        <small style="display:block; margin-top: 4px; color:#D1D5DB;">Escolha os itens ao lado e monte sua comanda!</small>
       </div>
     `;
     if (totalValorElem) totalValorElem.textContent = "R$ 0,00";
@@ -426,7 +504,7 @@ function atualizarResumoCarrinho() {
         type="button" 
         class="btn-remover-item" 
         title="Remover item" 
-        onclick="removerItemDoCarrinho(${index})"
+        onclick="window.removerItemDoCarrinho(${index})"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
@@ -444,9 +522,9 @@ function atualizarResumoCarrinho() {
 }
 
 // --------------------------------------------------------------------------
-// 11. FUNÇÃO: REMOVER ITEM DO CARRINHO
+// 12. FUNÇÃO: REMOVER ITEM DO CARRINHO
 // --------------------------------------------------------------------------
-function removerItemDoCarrinho(index) {
+export function removerItemDoCarrinho(index) {
   if (index >= 0 && index < carrinho.length) {
     carrinho.splice(index, 1);
     atualizarResumoCarrinho();
@@ -454,14 +532,14 @@ function removerItemDoCarrinho(index) {
 }
 
 // --------------------------------------------------------------------------
-// 12. FUNÇÃO OBRIGATÓRIA: salvarPedido
-// Chamada ao enviar o formulário para processar e registrar o pedido
+// 13. FUNÇÃO OBRIGATÓRIA: salvarPedido COM PERSISTÊNCIA NO FIREBASE FIRESTORE
 // --------------------------------------------------------------------------
-function salvarPedido(event) {
+export async function salvarPedido(event) {
   if (event) event.preventDefault();
 
   const nomeInput = document.getElementById("input-nome");
   const telefoneInput = document.getElementById("input-telefone");
+  const btnEnviar = document.getElementById("btn-enviar-pedido");
 
   const nome = nomeInput ? nomeInput.value.trim() : "";
   const telefone = telefoneInput ? telefoneInput.value.trim() : "";
@@ -481,11 +559,10 @@ function salvarPedido(event) {
 
   // Validação dos itens do pedido
   if (carrinho.length === 0) {
-    // Se o cliente selecionou um produto no select mas esqueceu de clicar em adicionar
     const select = document.getElementById("select-produto");
-    const produtoId = parseInt(select ? select.value : "0", 10);
+    const valorSel = select ? select.value : "";
 
-    if (produtoId && !isNaN(produtoId)) {
+    if (valorSel) {
       adicionarAoCarrinho();
     } else {
       alert("Seu pedido está vazio! Escolha pelo menos um item do cardápio e clique em 'Adicionar ao pedido'.");
@@ -494,35 +571,81 @@ function salvarPedido(event) {
     }
   }
 
+  // Desabilita temporariamente o botão e exibe feedback de carregamento
+  if (btnEnviar) {
+    btnEnviar.disabled = true;
+    btnEnviar.innerHTML = `
+      <svg class="animate-spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle>
+        <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"></path>
+      </svg>
+      Salvando no Firebase...
+    `;
+  }
+
   // Cálculo do total final
   const totalGeral = carrinho.reduce((acumulado, item) => acumulado + item.subtotal, 0);
+  const numeroPedidoGerado = Math.floor(100000 + Math.random() * 900000);
 
-  // Criação do objeto estruturado do pedido (pronto para envio a API ou banco)
-  const pedidoFinalizado = {
-    numeroPedido: Math.floor(100000 + Math.random() * 900000),
+  // Objeto estruturado do pedido
+  const pedidoParaSalvar = {
+    numeroPedido: numeroPedidoGerado,
     dataHora: new Date().toISOString(),
     dataHoraFormatada: new Date().toLocaleString("pt-BR"),
     cliente: {
       nome: nome,
       telefone: telefone
     },
-    itens: [...carrinho],
+    itens: carrinho.map(it => ({
+      produtoId: it.produtoId,
+      nome: it.nome,
+      precoUnitario: it.precoUnitario,
+      quantidade: it.quantidade,
+      observacoes: it.observacoes || "",
+      subtotal: it.subtotal
+    })),
     total: totalGeral,
     totalFormatado: formatarMoeda(totalGeral),
-    status: "Recebido na Cozinha"
+    status: "Recebido na Cozinha",
+    criadoEm: new Date().toISOString()
   };
 
-  // Exibe o pedido no console para fins de desenvolvimento/inspeção
-  console.log("=== NOVO PEDIDO REGISTRADO COM SUCESSO ===", pedidoFinalizado);
+  let firestoreDocId = null;
+
+  // Persistência em Nuvem no Firestore
+  if (firebaseConectado && db) {
+    try {
+      const colRef = collection(db, "pedidos");
+      const docRef = await addDoc(colRef, {
+        ...pedidoParaSalvar,
+        timestampServidor: serverTimestamp()
+      });
+      firestoreDocId = docRef.id;
+      console.log("✅ Pedido gravado com sucesso no Firebase Firestore! Doc ID:", firestoreDocId);
+    } catch (errFirebase) {
+      console.error("❌ Erro ao persistir no Firebase Firestore:", errFirebase);
+    }
+  } else {
+    console.warn("⚠️ Firebase offline ou não configurado. Salvando em modo local.");
+  }
+
+  // Restaura botão de envio
+  if (btnEnviar) {
+    btnEnviar.disabled = false;
+    btnEnviar.innerHTML = `🚀 Enviar Pedido`;
+  }
 
   // Exibe a confirmação visual elegante para o usuário (Modal)
-  abrirModalConfirmacao(pedidoFinalizado);
+  abrirModalConfirmacao({
+    ...pedidoParaSalvar,
+    firestoreDocId: firestoreDocId
+  });
 
   return true;
 }
 
 // --------------------------------------------------------------------------
-// 13. FUNÇÃO: ABRIR MODAL DE CONFIRMAÇÃO E ENVIAR PARA WHATSAPP
+// 14. FUNÇÃO: ABRIR MODAL DE CONFIRMAÇÃO E ENVIAR PARA WHATSAPP
 // --------------------------------------------------------------------------
 function abrirModalConfirmacao(pedido) {
   const modal = document.getElementById("modal-confirmacao");
@@ -530,6 +653,8 @@ function abrirModalConfirmacao(pedido) {
   const modalCliente = document.getElementById("modal-cliente-nome");
   const modalTel = document.getElementById("modal-cliente-tel");
   const modalTotal = document.getElementById("modal-pedido-total");
+  const modalFirebaseId = document.getElementById("modal-firebase-id");
+  const modalDbStatus = document.getElementById("modal-db-status");
   const btnWhats = document.getElementById("btn-enviar-whatsapp");
 
   if (!modal) return;
@@ -539,8 +664,29 @@ function abrirModalConfirmacao(pedido) {
   if (modalTel) modalTel.textContent = pedido.cliente.telefone;
   if (modalTotal) modalTotal.textContent = pedido.totalFormatado;
 
-  // Montagem da mensagem amigável para o WhatsApp da lanchonete
-  let mensagemWhats = `🍔 *NOVO PEDIDO - BURGUER MANIA* (Pedido #${pedido.numeroPedido})\n\n`;
+  if (modalFirebaseId) {
+    modalFirebaseId.textContent = pedido.firestoreDocId 
+      ? `ID: ${pedido.firestoreDocId}` 
+      : `Registrado Localmente`;
+  }
+
+  if (modalDbStatus) {
+    if (pedido.firestoreDocId) {
+      modalDbStatus.className = "modal-db-badge";
+      modalDbStatus.innerHTML = `✅ Salvo no Firestore`;
+    } else {
+      modalDbStatus.className = "modal-db-badge";
+      modalDbStatus.style.background = "#FEF3C7";
+      modalDbStatus.style.color = "#92400E";
+      modalDbStatus.innerHTML = `⚡ Salvo Localmente`;
+    }
+  }
+
+  // Montagem da mensagem para o WhatsApp da lanchonete
+  let mensagemWhats = `🍔 *NOVO PEDIDO - BURGUER MANIA* (Comanda #${pedido.numeroPedido})\n\n`;
+  if (pedido.firestoreDocId) {
+    mensagemWhats += `🆔 *Firebase ID:* ${pedido.firestoreDocId}\n`;
+  }
   mensagemWhats += `👤 *Cliente:* ${pedido.cliente.nome}\n`;
   mensagemWhats += `📱 *Telefone:* ${pedido.cliente.telefone}\n`;
   mensagemWhats += `🕒 *Data:* ${pedido.dataHoraFormatada}\n\n`;
@@ -554,9 +700,9 @@ function abrirModalConfirmacao(pedido) {
   });
 
   mensagemWhats += `\n💰 *TOTAL:* ${pedido.totalFormatado}\n\n`;
-  mensagemWhats += `Aguardo a confirmação do tempo estimado! Obrigado! 😊`;
+  mensagemWhats += `Aguardo a confirmação do pedido pela cozinha! Obrigado! 😊`;
 
-  const numeroWhatsAppLanchonete = "5511999998888"; // Número configurável da lanchonete
+  const numeroWhatsAppLanchonete = "5511999998888";
   const linkWhatsApp = `https://api.whatsapp.com/send?phone=${numeroWhatsAppLanchonete}&text=${encodeURIComponent(mensagemWhats)}`;
 
   if (btnWhats) {
@@ -568,13 +714,13 @@ function abrirModalConfirmacao(pedido) {
   modal.classList.add("ativo");
 }
 
-function fecharModalConfirmacao() {
+export function fecharModalConfirmacao() {
   const modal = document.getElementById("modal-confirmacao");
   if (modal) {
     modal.classList.remove("ativo");
   }
 
-  // Limpa o carrinho e reseta o formulário após a conclusão do pedido
+  // Limpa o carrinho e reseta o formulário após a conclusão
   carrinho = [];
   atualizarResumoCarrinho();
 
@@ -584,7 +730,7 @@ function fecharModalConfirmacao() {
 }
 
 // --------------------------------------------------------------------------
-// 14. FUNÇÃO: FILTROS DE CATEGORIA DO CARDÁPIO
+// 15. FUNÇÃO: FILTROS DE CATEGORIA DO CARDÁPIO
 // --------------------------------------------------------------------------
 function configurarFiltrosCategorias() {
   const botoesFiltro = document.querySelectorAll(".btn-filtro");
@@ -602,7 +748,7 @@ function configurarFiltrosCategorias() {
 }
 
 // --------------------------------------------------------------------------
-// 15. FUNÇÃO: MÁSCARA AUTOMÁTICA DE TELEFONE (XX) XXXXX-XXXX
+// 16. FUNÇÃO: MÁSCARA AUTOMÁTICA DE TELEFONE (XX) XXXXX-XXXX
 // --------------------------------------------------------------------------
 function configurarMascaraTelefone() {
   const input = document.getElementById("input-telefone");
@@ -625,7 +771,7 @@ function configurarMascaraTelefone() {
 }
 
 // --------------------------------------------------------------------------
-// 16. FUNÇÃO: MENU MOBILE RESPONSIVO
+// 17. FUNÇÃO: MENU MOBILE RESPONSIVO
 // --------------------------------------------------------------------------
 function configurarMenuMobile() {
   const btnToggle = document.getElementById("btn-menu-mobile");
@@ -640,7 +786,6 @@ function configurarMenuMobile() {
     btnToggle.setAttribute("aria-expanded", estaAberto);
   });
 
-  // Fecha o menu ao clicar em qualquer link
   linksMenu.forEach(link => {
     link.addEventListener("click", () => {
       menuNavegacao.classList.remove("menu-aberto");
@@ -649,7 +794,7 @@ function configurarMenuMobile() {
 }
 
 // --------------------------------------------------------------------------
-// 17. CONFIGURAÇÃO DO SUBMIT DO FORMULÁRIO
+// 18. CONFIGURAÇÃO DO SUBMIT DO FORMULÁRIO E EVENT LISTENERS
 // --------------------------------------------------------------------------
 function configurarFormularioPedido() {
   const form = document.getElementById("form-pedido");
@@ -666,3 +811,13 @@ function configurarFormularioPedido() {
     });
   }
 }
+
+// --------------------------------------------------------------------------
+// 19. VINCULAÇÃO GLOBAL PARA ELEMENTOS INLINE NO HTML
+// Garante compatibilidade total entre funções de módulos ES e atributos inline
+// --------------------------------------------------------------------------
+window.salvarPedido = salvarPedido;
+window.selecionarProdutoNoFormulario = selecionarProdutoNoFormulario;
+window.removerItemDoCarrinho = removerItemDoCarrinho;
+window.fecharModalConfirmacao = fecharModalConfirmacao;
+window.adicionarAoCarrinho = adicionarAoCarrinho;

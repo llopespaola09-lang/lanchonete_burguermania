@@ -44,6 +44,11 @@
 
       <!-- Ações do Topo: Botão de Pedido Rápido e Carrinho -->
       <div class="menu-acoes">
+        <!-- Status de Conexão Firebase -->
+        <span class="badge-firebase" id="status-firebase-topo" title="Banco de Dados Firebase Firestore Sincronizado">
+          <span class="dot-online"></span> Firestore Conectado
+        </span>
+
         <a href="#faca-seu-pedido" class="btn-carrinho-topo" id="btn-carrinho-atalho" title="Ver resumo do pedido">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/>
@@ -418,6 +423,14 @@
             <span>Contato:</span>
             <strong id="modal-cliente-tel">Telefone</strong>
           </div>
+          <div class="modal-detalhes-linha">
+            <span>Status Banco:</span>
+            <span class="modal-db-badge" id="modal-db-status">✅ Salvo no Firestore</span>
+          </div>
+          <div class="modal-detalhes-linha" id="modal-firebase-box">
+            <span>ID Firebase:</span>
+            <span class="modal-db-id" id="modal-firebase-id">Sincronizando...</span>
+          </div>
           <div class="modal-detalhes-linha" style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #E5E7EB;">
             <span>Valor Total:</span>
             <strong id="modal-pedido-total" style="color: var(--cor-laranja); font-size: 1.1rem;">R$ 0,00</strong>
@@ -504,12 +517,12 @@
 
       <!-- Copyright -->
       <div class="rodape-inferior">
-        <p>&copy; 2026 Burguer Mania Lanchonete. Todos os direitos reservados. Feito com paixão e sabor.</p>
+        <p>&copy; 2026 Burguer Mania Lanchonete. Todos os direitos reservados. Conectado ao Firebase Firestore.</p>
       </div>
     </div>
   </footer>
 
-  <!-- Script Principal Separado -->
-  <script src="./script.js"></script>
+  <!-- Script Principal Separado com Módulo para Firebase -->
+  <script type="module" src="./script.js"></script>
 </body>
 </html>

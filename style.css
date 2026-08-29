@@ -1329,3 +1329,67 @@ button, input, select, textarea {
     padding: 1.5rem;
   }
 }
+
+/* 11. ESTILOS DO FIREBASE FIRESTORE */
+.badge-firebase {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #15803D;
+  background-color: #DCFCE7;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--raio-botao);
+  border: 1px solid #BBF7D0;
+  white-space: nowrap;
+}
+
+.badge-firebase.conectando {
+  color: #B45309;
+  background-color: #FEF3C7;
+  border-color: #FDE68A;
+}
+
+.dot-online {
+  width: 7px;
+  height: 7px;
+  background-color: #16A34A;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.3);
+  animation: pulsarDot 2s infinite ease-in-out;
+}
+
+.badge-firebase.conectando .dot-online {
+  background-color: #F59E0B;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
+}
+
+@keyframes pulsarDot {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(0.95); opacity: 0.8; }
+}
+
+.modal-db-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #065F46;
+  background-color: #D1FAE5;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+}
+
+.modal-db-id {
+  font-family: monospace;
+  font-size: 0.8rem;
+  background: #F3F4F6;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  color: #374151;
+  word-break: break-all;
+}
+

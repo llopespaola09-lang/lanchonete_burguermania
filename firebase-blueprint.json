@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BurguerManiaFirestoreBlueprint",
+  "type": "object",
+  "entities": {
+    "produtos": {
+      "type": "collection",
+      "description": "Itens do cardápio da lanchonete Burguer Mania",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "nome": { "type": "string" },
+          "categoria": { "type": "string" },
+          "categoriaNome": { "type": "string" },
+          "descricao": { "type": "string" },
+          "preco": { "type": "number" },
+          "imagem": { "type": "string" },
+          "badge": { "type": "string" },
+          "disponivel": { "type": "boolean" }
+        },
+        "required": ["nome", "categoria", "descricao", "preco"]
+      }
+    },
+    "pedidos": {
+      "type": "collection",
+      "description": "Pedidos realizados pelos clientes no site",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "numeroPedido": { "type": "number" },
+          "cliente": {
+            "type": "object",
+            "properties": {
+              "nome": { "type": "string" },
+              "telefone": { "type": "string" }
+            },
+            "required": ["nome", "telefone"]
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nome": { "type": "string" },
+                "precoUnitario": { "type": "number" },
+                "quantidade": { "type": "number" },
+                "observacoes": { "type": "string" },
+                "subtotal": { "type": "number" }
+              },
+              "required": ["nome", "precoUnitario", "quantidade", "subtotal"]
+            }
+          },
+          "total": { "type": "number" },
+          "totalFormatado": { "type": "string" },
+          "status": { "type": "string" },
+          "dataHora": { "type": "string" },
+          "criadoEm": { "type": "string" }
+        },
+        "required": ["numeroPedido", "cliente", "itens", "total", "status"]
+      }
+    }
+  }
+}

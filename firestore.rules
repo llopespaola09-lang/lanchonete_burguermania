@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Regras para produtos do cardápio: leitura pública, criação/edição restrita
+    match /produtos/{produtoId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Regras para pedidos: qualquer cliente pode criar pedido no site
+    match /pedidos/{pedidoId} {
+      allow create: if request.resource.data.cliente.nome is string
+                    && request.resource.data.cliente.telefone is string
+                    && request.resource.data.itens is list
+                    && request.resource.data.total is number;
+      allow read: if true;
+      allow update, delete: if false;
+    }
+  }
+}
