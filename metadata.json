@@ -1,0 +1,6 @@
+{
+  "name": "Burguer Mania",
+  "description": "Site institucional e cardápio interativo para a lanchonete Burguer Mania.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
